@@ -162,6 +162,36 @@ class OpenAICompatibleBrain:
                 return m
         return None
 
+    def benchmark(self, count: int = 8) -> list[tuple[str, float | None]]:
+        """Time how fast each likely model starts answering. Saves the fastest for auto mode."""
+        import openai
+
+        prompt = [{"role": "system", "content": SYSTEM_PROMPT},
+                  {"role": "user", "content": "In one short sentence, why is the sky blue?"}]
+        results: list[tuple[str, float | None]] = []
+        for model in self.available_models()[:count]:
+            start = time.monotonic()
+            first = None
+            try:
+                stream = self.client.chat.completions.create(
+                    model=model, messages=prompt, max_tokens=60, stream=True)
+                for event in stream:
+                    if event.choices and event.choices[0].delta.content:
+                        first = time.monotonic() - start
+                        break
+                stream.close()
+            except (openai.APIError, openai.OpenAIError):
+                first = None
+            print(f"  {model:55} {f'{first:5.1f}s' if first is not None else 'failed'}",
+                  flush=True)
+            results.append((model, first))
+        working = sorted((t, m) for m, t in results if t is not None)
+        if working:
+            self.model = working[0][1]
+            self.cache.parent.mkdir(parents=True, exist_ok=True)
+            self.cache.write_text(self.model)
+        return results
+
     def _open(self, messages: list[dict]):
         """Start a streamed reply, moving to another model if this one is retired."""
         import openai

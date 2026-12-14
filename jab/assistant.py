@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import time
 
 from jab import __version__
 from jab import config as configmod
@@ -46,7 +47,10 @@ class Assistant:
         if reply.handled:
             self.say(reply.say)
             return not reply.quit
-        for sentence in self.brain.ask(text):
+        start = time.monotonic()
+        for n, sentence in enumerate(self.brain.ask(text)):
+            if n == 0:
+                print(f"[jab] first words after {time.monotonic() - start:.1f}s", flush=True)
             self.say(sentence)
         return True
 
@@ -84,7 +88,9 @@ class Assistant:
                     continue
                 chime()
                 audio = recorder.record(mic)
+                t0 = time.monotonic()
                 text = stt.transcribe(audio) if audio is not None else ""
+                print(f"[jab] transcribed in {time.monotonic() - t0:.1f}s", flush=True)
                 if re.sub(r"[^a-z ]", "", text.lower()).strip() in HALLUCINATIONS:
                     chime(rising=False)
                 else:
@@ -111,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--find-app", metavar="NAME", help="show which app a spoken name matches")
     p.add_argument("--models", action="store_true",
                    help="list the chat models your [llm] provider offers (nvidia/openai)")
+    p.add_argument("--fastest", action="store_true",
+                   help="time the available models and switch auto mode to the fastest")
     p.add_argument("--version", action="version", version=f"jab {__version__}")
     args = p.parse_args(argv)
 
@@ -127,6 +135,21 @@ def main(argv: list[str] | None = None) -> int:
             for a in sorted(app_list, key=lambda a: a.name.lower()):
                 if not a.no_display:
                     print(f"{a.name:40} {a.id}")
+        return 0
+
+    if args.fastest:
+        from jab.brain import make_brain
+
+        b = make_brain(cfg)
+        if not hasattr(b, "benchmark"):
+            print("--fastest works with provider nvidia or openai")
+            return 1
+        print("Timing how long each model takes to start answering...")
+        b.benchmark()
+        if cfg[cfg["llm"]["provider"]]["model"] != "auto":
+            print("Note: your config.toml sets a model by name, so remove that line "
+                  "(or set model = \"auto\") to use the fastest one.")
+        print(f"JAB will use {b.model}. Restart it: systemctl --user restart jab")
         return 0
 
     if args.models:

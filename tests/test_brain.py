@@ -113,3 +113,29 @@ def test_retired_model_falls_back(tmp_path, monkeypatch):
     assert list(b.ask("capital of France?")) == ["Paris."]
     assert b.model == "qwen/qwen3-235b-a22b"
     assert (tmp_path / "jab" / "nvidia-model").read_text() == "qwen/qwen3-235b-a22b"
+
+
+def test_benchmark_picks_fastest(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    b = brain.make_brain(nvidia_cfg())
+    t = {"now": 0.0}
+    monkeypatch.setattr(brain.time, "monotonic", lambda: t["now"])
+    delays = {"meta/llama-3.3-70b-instruct": 5.0, "google/gemma-3-27b-it": 1.0}
+
+    class Stream:
+        def __init__(self, model):
+            self.model = model
+
+        def __iter__(self):
+            t["now"] += delays[self.model]
+            yield from fake_stream(["Hi."])
+
+        def close(self):
+            pass
+
+    comp = SimpleNamespace(create=lambda **kw: Stream(kw["model"]))
+    models = SimpleNamespace(list=lambda: [SimpleNamespace(id=i) for i in delays])
+    b.client = SimpleNamespace(chat=SimpleNamespace(completions=comp), models=models)
+    b.benchmark()
+    assert b.model == "google/gemma-3-27b-it"
+    assert (tmp_path / "jab" / "nvidia-model").read_text() == "google/gemma-3-27b-it"
