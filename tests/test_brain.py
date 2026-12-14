@@ -42,8 +42,11 @@ def nvidia_cfg():
     return cfg
 
 
-def test_nvidia_brain_streams_and_remembers():
-    b = brain.make_brain(nvidia_cfg())
+def test_nvidia_brain_streams_and_remembers(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    cfg = nvidia_cfg()
+    cfg.raw["nvidia"]["model"] = "meta/llama-3.3-70b-instruct"
+    b = brain.make_brain(cfg)
     assert isinstance(b, brain.OpenAICompatibleBrain)
     assert str(b.client.base_url).startswith("https://integrate.api.nvidia.com/v1")
     fake = FakeCompletions()
@@ -69,3 +72,44 @@ def test_unknown_provider():
     cfg.raw["llm"]["provider"] = "nope"
     with pytest.raises(ValueError):
         brain.make_brain(cfg)
+
+
+def test_rank_models_prefers_chat_models():
+    ids = ["nvidia/nv-embedqa-e5-v5", "meta/llama-guard-4-12b", "deepseek-ai/deepseek-r1",
+           "meta/llama-3.3-70b-instruct", "qwen/qwen2.5-coder-32b-instruct", "google/gemma-3-27b-it"]
+    ranked = brain.rank_models(ids)
+    assert ranked[0] == "meta/llama-3.3-70b-instruct"
+    assert "nvidia/nv-embedqa-e5-v5" not in ranked
+    assert "meta/llama-guard-4-12b" not in ranked
+    assert "qwen/qwen2.5-coder-32b-instruct" not in ranked
+
+
+def test_retired_model_falls_back(tmp_path, monkeypatch):
+    try:
+        import httpx2 as httpx  # openai 3.x
+    except ImportError:
+        import httpx
+    import openai
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    cfg = nvidia_cfg()
+    cfg.raw["nvidia"]["model"] = "meta/llama-3.3-70b-instruct"
+    b = brain.make_brain(cfg)
+
+    class Completions(FakeCompletions):
+        def create(self, **kw):
+            self.calls.append(kw)
+            if kw["model"] == "meta/llama-3.3-70b-instruct":
+                req = httpx.Request("POST", "https://x/v1/chat/completions")
+                raise openai.APIStatusError("Gone", response=httpx.Response(410, request=req),
+                                            body=None)
+            return fake_stream(["Paris."])
+
+    fake = Completions()
+    models = SimpleNamespace(list=lambda: [SimpleNamespace(id=i) for i in
+                                           ["meta/llama-3.3-70b-instruct", "nvidia/nv-embed-v1",
+                                            "qwen/qwen3-235b-a22b"]])
+    b.client = SimpleNamespace(chat=SimpleNamespace(completions=fake), models=models)
+    assert list(b.ask("capital of France?")) == ["Paris."]
+    assert b.model == "qwen/qwen3-235b-a22b"
+    assert (tmp_path / "jab" / "nvidia-model").read_text() == "qwen/qwen3-235b-a22b"

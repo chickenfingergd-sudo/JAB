@@ -58,7 +58,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "nvidia": {
         "base_url": "https://integrate.api.nvidia.com/v1",
-        "model": "meta/llama-3.3-70b-instruct",
+        "model": "auto",  # picks a live chat model; or set one, e.g. "meta/llama-3.3-70b-instruct"
         "max_tokens": 1024,
         "api_key_env": "NVIDIA_API_KEY",
         "api_key": "",

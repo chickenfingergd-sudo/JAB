@@ -31,7 +31,7 @@ provider = "nvidia"   # or "claude" (the default), or "openai" for a local Ollam
 
 1. Sign in at https://build.nvidia.com (a free NVIDIA developer account) and click **Get API Key**. Keys start with `nvapi-`.
 2. Put it in `~/.config/jab/env`: `NVIDIA_API_KEY=nvapi-...`
-3. Set `provider = "nvidia"` as above. The default model is `meta/llama-3.3-70b-instruct`; any chat model id from build.nvidia.com works in `[nvidia] model`.
+3. Set `provider = "nvidia"` as above. NVIDIA retires free models often, so by default (`[nvidia] model = "auto"`) JAB picks a live chat model and switches if one is retired. `jab --models` lists what's available if you want to choose one yourself.
 
 The free tier is rate limited and meant for trying things out. Some people get a 401 or 403 from chat requests even with a valid key; NVIDIA's forum says that account needs the "Public API Endpoints" permission turned on.
 

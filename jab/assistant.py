@@ -109,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ask", metavar="TEXT", help="handle one request and exit")
     p.add_argument("--list-apps", action="store_true", help="show the apps JAB can open")
     p.add_argument("--find-app", metavar="NAME", help="show which app a spoken name matches")
+    p.add_argument("--models", action="store_true",
+                   help="list the chat models your [llm] provider offers (nvidia/openai)")
     p.add_argument("--version", action="version", version=f"jab {__version__}")
     args = p.parse_args(argv)
 
@@ -125,6 +127,17 @@ def main(argv: list[str] | None = None) -> int:
             for a in sorted(app_list, key=lambda a: a.name.lower()):
                 if not a.no_display:
                     print(f"{a.name:40} {a.id}")
+        return 0
+
+    if args.models:
+        from jab.brain import make_brain
+
+        b = make_brain(cfg)
+        if not hasattr(b, "available_models"):
+            print("--models works with provider nvidia or openai")
+            return 1
+        for m in b.available_models():
+            print(m)
         return 0
 
     jab = Assistant(cfg, speak=not args.quiet)

@@ -6,6 +6,7 @@ import datetime as dt
 import os
 import re
 import time
+from pathlib import Path
 from typing import Iterator
 
 SYSTEM_PROMPT = """You are JAB, a voice assistant running on the user's Linux desktop \
@@ -135,9 +136,54 @@ class OpenAICompatibleBrain:
         self.key_env = c["api_key_env"]
         self.history: list[dict] = []
         self.last_used = 0.0
+        self.provider = provider
+        self.dead: set[str] = set()
+        self.cache = cache_file(provider)
+        if self.model == "auto" and self.cache.exists():
+            self.model = self.cache.read_text().strip() or "auto"
 
     def reset(self) -> None:
         self.history = []
+
+    def available_models(self) -> list[str]:
+        """Chat models the server lists, best first for a voice assistant."""
+        ids = [m.id for m in self.client.models.list()]
+        return rank_models(ids)
+
+    def _next_model(self) -> str | None:
+        for m in self.available_models():
+            if m not in self.dead:
+                return m
+        return None
+
+    def _open(self, messages: list[dict]):
+        """Start a streamed reply, moving to another model if this one is retired."""
+        import openai
+
+        for _ in range(6):
+            if self.model == "auto":
+                self.model = self._next_model() or ""
+                if not self.model:
+                    raise LookupError("no chat models available")
+            try:
+                stream = self.client.chat.completions.create(
+                    model=self.model, messages=messages, max_tokens=self.max_tokens,
+                    temperature=0.5, stream=True)
+                if self.model not in getattr(self, "_announced", set()):
+                    print(f"[jab] using model {self.model}", flush=True)
+                    self._announced = {self.model}
+                    self.cache.parent.mkdir(parents=True, exist_ok=True)
+                    self.cache.write_text(self.model)
+                return stream
+            except openai.APIStatusError as e:
+                # 404: unknown model, 410: retired, 400/422 often: model can't chat
+                if e.status_code not in (400, 404, 410, 422):
+                    raise
+                print(f"[jab] model {self.model} failed ({e.status_code}), trying another",
+                      flush=True)
+                self.dead.add(self.model)
+                self.model = "auto"
+        raise LookupError("no working chat model found")
 
     def ask(self, question: str) -> Iterator[str]:
         import openai
@@ -155,9 +201,7 @@ class OpenAICompatibleBrain:
         answer: list[str] = []
 
         def chunks() -> Iterator[str]:
-            stream = self.client.chat.completions.create(
-                model=self.model, messages=messages, max_tokens=self.max_tokens,
-                temperature=0.5, stream=True)
+            stream = self._open(messages)
             for event in stream:
                 if event.choices and event.choices[0].delta.content:
                     answer.append(event.choices[0].delta.content)
@@ -169,8 +213,8 @@ class OpenAICompatibleBrain:
             yield (f"{self.name} rejected my API key. Check the key, and that your account "
                    "has access to the public API endpoints.")
             return
-        except openai.NotFoundError:
-            yield f"{self.name} doesn't know the model {self.model}. Check the model name."
+        except LookupError:
+            yield f"I couldn't find a working chat model on {self.name}. Run jab --models."
             return
         except openai.RateLimitError:
             yield f"{self.name} is rate limiting me right now. Try again in a minute."
@@ -182,6 +226,34 @@ class OpenAICompatibleBrain:
             yield f"I can't reach {self.name}. Check your internet connection."
             return
         self.history += [user, {"role": "assistant", "content": "".join(answer)}]
+
+
+def cache_file(provider: str) -> Path:
+    from jab.config import data_dir
+
+    return data_dir() / f"{provider}-model"
+
+
+# Free NVIDIA models come and go (a retired one answers 410), so "auto" picks one from what is
+# listed right now. Earlier patterns are preferred: big general chat models that answer fast.
+PREFERRED = ["llama-4-maverick", "llama-3.3-70b", "llama-4", "mistral-medium", "mistral-large",
+             "qwen3", "kimi", "glm", "deepseek", "gpt-oss", "nemotron", "llama", "mistral", "qwen",
+             "gemma"]
+NOT_CHAT = ["embed", "rerank", "guard", "safety", "reward", "parse", "ocr", "clip", "vision",
+            "-vl", "vila", "deplot", "kosmos", "fuyu", "paligemma", "neva", "coder", "code",
+            "retriever", "nv-embed", "asr", "tts", "translate", "riva", "detector", "pii",
+            "content-safety", "topic-control", "jailbreak", "math", "base"]
+
+
+def rank_models(ids: list[str]) -> list[str]:
+    chat = [i for i in ids if not any(bad in i.lower() for bad in NOT_CHAT)]
+
+    def key(i: str):
+        low = i.lower()
+        pos = next((n for n, p in enumerate(PREFERRED) if p in low), len(PREFERRED))
+        return (pos, "instruct" not in low and "chat" not in low, i)
+
+    return sorted(chat, key=key)
 
 
 def _strip_think(chunks: Iterator[str]) -> Iterator[str]:
