@@ -66,11 +66,15 @@ def test_date_questions_stay_local(router, text):
     assert router.handle(text).say.startswith("It's")
 
 
-WINDOWS = [
-    {"id": 7, "app_id": "brave-browser", "title": "YouTube - Brave"},
-    {"id": 8, "app_id": "brave-browser", "title": "GitHub - Brave"},
-    {"id": 9, "app_id": "org.gnome.Nautilus", "title": "Home"},
-    {"id": 10, "app_id": "vesktop", "title": "Discord"},
+WINDOWS = [  # shaped like `niri msg --json windows` on Jaycob's machine
+    {"id": 7, "app_id": "brave-browser", "title": "YouTube - Brave", "pid": 90739},
+    {"id": 8, "app_id": "brave-browser", "title": "GitHub - Brave", "pid": 90739},
+    {"id": 9, "app_id": "org.gnome.Nautilus", "title": "Home", "pid": 5},
+    {"id": 10, "app_id": "vesktop", "title": "Discord", "pid": 6},
+    {"id": 88, "app_id": "Spotify", "title": "Spotify Free", "pid": 1243},
+    {"id": 91, "app_id": "Chromium-browser", "title": "Spotify - Web Player", "pid": 1243},
+    {"id": 89, "app_id": "Alacritty", "title": "cava", "pid": 86754},
+    {"id": 126, "app_id": "Alacritty", "title": "~: niri msg windows", "pid": 111901},
 ]
 
 
@@ -105,3 +109,13 @@ def test_close_app_not_running(router, niri, monkeypatch):
                         lambda *a, **k: subprocess.CompletedProcess(a, 1))
     assert router.handle("close steam").say == "Steam isn't running."
     assert niri == []
+
+
+def test_close_spotify_closes_its_chromium_window_too(router, niri):
+    assert router.handle("close spotify").say == "Closing spotify."
+    assert niri == [88, 91]
+
+
+def test_close_terminal_program_by_title(router, niri):
+    router.handle("close cava")
+    assert niri == [89]

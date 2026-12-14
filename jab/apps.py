@@ -170,9 +170,10 @@ def spawn(argv: list[str], cwd: str | None = None) -> None:
     systemd scope, then plain fork as a last resort.
     """
     devnull = subprocess.DEVNULL
-    if cwd is None and os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
+    env = niri_env() if cwd is None else None
+    if env is not None:
         subprocess.run(["niri", "msg", "action", "spawn", "--", *argv],
-                       stdout=devnull, stderr=devnull, check=False, timeout=5)
+                       stdout=devnull, stderr=devnull, check=False, timeout=5, env=env)
         return
     if shutil.which("systemd-run") and os.environ.get("XDG_RUNTIME_DIR"):
         argv = ["systemd-run", "--user", "--scope", "--collect", "--quiet", *argv]
@@ -189,13 +190,28 @@ def launch(app: DesktopApp, terminal: str = "") -> None:
     spawn(argv, cwd=app.workdir or None)
 
 
+def niri_env() -> dict | None:
+    """Environment for talking to niri. Finds its socket even if the service didn't inherit it."""
+    if not shutil.which("niri"):
+        return None
+    env = dict(os.environ)
+    if not env.get("NIRI_SOCKET"):
+        runtime = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+        socks = sorted(runtime.glob("niri.*.sock"), key=lambda p: p.stat().st_mtime)
+        if not socks:
+            return None
+        env["NIRI_SOCKET"] = str(socks[-1])
+    return env
+
+
 def niri_windows() -> list[dict] | None:
     """Open windows from niri, or None when niri isn't available."""
-    if not (os.environ.get("NIRI_SOCKET") and shutil.which("niri")):
+    env = niri_env()
+    if env is None:
         return None
     try:
         out = subprocess.run(["niri", "msg", "--json", "windows"], capture_output=True,
-                             text=True, timeout=5, check=True).stdout
+                             text=True, timeout=5, check=True, env=env).stdout
         return json.loads(out)
     except (subprocess.SubprocessError, OSError, ValueError):
         return None
@@ -210,25 +226,35 @@ def window_ids_for(app: DesktopApp, windows: list[dict]) -> list[int]:
     stem = app.id.removesuffix(".desktop")
     names = {_key(stem), _key(stem.rsplit(".", 1)[-1]), _key(app.wm_class), _key(app.binary),
              _key(app.name)} - {""}
-    ids = []
-    for w in windows:
-        app_id = w.get("app_id") or ""
-        if _key(app_id) in names or _key(app_id.rsplit(".", 1)[-1]) in names:
-            ids.append(w["id"])
-    return ids
+    hits = [w for w in windows
+            if _key(w.get("app_id")) in names or _key((w.get("app_id") or "").rsplit(".", 1)[-1])
+            in names]
+    return _with_same_process(hits, windows)
+
+
+def _with_same_process(hits: list[dict], windows: list[dict]) -> list[int]:
+    """Add other windows of the same process, e.g. Spotify's extra "Chromium-browser" window."""
+    pids = {w.get("pid") for w in hits} - {None}
+    return [w["id"] for w in windows if w in hits or (w.get("pid") in pids)]
 
 
 def window_ids_named(query: str, windows: list[dict]) -> list[int]:
-    """Fallback for apps without a matching .desktop file: match the spoken name to app_id."""
+    """Fallback for apps without a matching .desktop file: match the spoken name to the app_id,
+    or to the exact window title (e.g. "cava" running in a terminal)."""
     q = _key(query)
-    return [w["id"] for w in windows if q and q in _key(w.get("app_id") or "")]
+    if not q:
+        return []
+    hits = [w for w in windows if q in _key(w.get("app_id"))]
+    if hits:
+        return _with_same_process(hits, windows)
+    return [w["id"] for w in windows if _key(w.get("title")) == q]
 
 
 def close_windows(ids: list[int]) -> int:
     closed = 0
     for wid in ids:
         r = subprocess.run(["niri", "msg", "action", "close-window", "--id", str(wid)],
-                           capture_output=True, timeout=5, check=False)
+                           capture_output=True, timeout=5, check=False, env=niri_env())
         closed += r.returncode == 0
     return closed
 
