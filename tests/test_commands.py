@@ -64,3 +64,44 @@ def test_custom_command(router, monkeypatch):
 @pytest.mark.parametrize("text", ["What day is it today?", "what's the date today", "what is today"])
 def test_date_questions_stay_local(router, text):
     assert router.handle(text).say.startswith("It's")
+
+
+WINDOWS = [
+    {"id": 7, "app_id": "brave-browser", "title": "YouTube - Brave"},
+    {"id": 8, "app_id": "brave-browser", "title": "GitHub - Brave"},
+    {"id": 9, "app_id": "org.gnome.Nautilus", "title": "Home"},
+    {"id": 10, "app_id": "vesktop", "title": "Discord"},
+]
+
+
+@pytest.fixture
+def niri(monkeypatch):
+    closed = []
+    monkeypatch.setattr(apps, "niri_windows", lambda: WINDOWS)
+    monkeypatch.setattr(apps, "close_windows", lambda ids: closed.extend(ids) or len(ids))
+    return closed
+
+
+@pytest.mark.parametrize("text", ["hey jab close brave", "Close the browser.", "quit brave",
+                                  "close all brave windows"])
+def test_close_app_closes_all_its_windows(router, niri, text):
+    assert router.handle(text).say == "Closing Brave Web Browser."
+    assert niri == [7, 8]
+
+
+def test_close_files(router, niri):
+    router.handle("close files")
+    assert niri == [9]
+
+
+def test_close_app_without_desktop_file(router, niri):
+    assert router.handle("close vesktop").say == "Closing vesktop."
+    assert niri == [10]
+
+
+def test_close_app_not_running(router, niri, monkeypatch):
+    import subprocess
+    monkeypatch.setattr(apps.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 1))
+    assert router.handle("close steam").say == "Steam isn't running."
+    assert niri == []

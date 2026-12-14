@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import configparser
 import difflib
+import json
 import os
 import re
 import shlex
@@ -26,6 +27,7 @@ class DesktopApp:
     terminal: bool = False
     workdir: str = ""
     no_display: bool = False
+    wm_class: str = ""
 
     def command(self) -> list[str]:
         cmd = FIELD_CODE.sub("", self.exec).replace("%%", "%")
@@ -85,6 +87,7 @@ def parse_desktop_file(path: Path, app_id: str) -> DesktopApp | None:
         terminal=e.get("Terminal", "false").lower() == "true",
         workdir=e.get("Path", ""),
         no_display=e.get("NoDisplay", "false").lower() == "true",
+        wm_class=e.get("StartupWMClass", ""),
     )
 
 
@@ -186,8 +189,58 @@ def launch(app: DesktopApp, terminal: str = "") -> None:
     spawn(argv, cwd=app.workdir or None)
 
 
+def niri_windows() -> list[dict] | None:
+    """Open windows from niri, or None when niri isn't available."""
+    if not (os.environ.get("NIRI_SOCKET") and shutil.which("niri")):
+        return None
+    try:
+        out = subprocess.run(["niri", "msg", "--json", "windows"], capture_output=True,
+                             text=True, timeout=5, check=True).stdout
+        return json.loads(out)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return None
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def window_ids_for(app: DesktopApp, windows: list[dict]) -> list[int]:
+    """Windows whose Wayland app_id belongs to this app (brave-browser, org.gnome.Nautilus...)."""
+    stem = app.id.removesuffix(".desktop")
+    names = {_key(stem), _key(stem.rsplit(".", 1)[-1]), _key(app.wm_class), _key(app.binary),
+             _key(app.name)} - {""}
+    ids = []
+    for w in windows:
+        app_id = w.get("app_id") or ""
+        if _key(app_id) in names or _key(app_id.rsplit(".", 1)[-1]) in names:
+            ids.append(w["id"])
+    return ids
+
+
+def window_ids_named(query: str, windows: list[dict]) -> list[int]:
+    """Fallback for apps without a matching .desktop file: match the spoken name to app_id."""
+    q = _key(query)
+    return [w["id"] for w in windows if q and q in _key(w.get("app_id") or "")]
+
+
+def close_windows(ids: list[int]) -> int:
+    closed = 0
+    for wid in ids:
+        r = subprocess.run(["niri", "msg", "action", "close-window", "--id", str(wid)],
+                           capture_output=True, timeout=5, check=False)
+        closed += r.returncode == 0
+    return closed
+
+
 def close(app: DesktopApp) -> bool:
-    """Ask a running app to quit (SIGTERM by process name)."""
+    """Close an app. Under niri this closes its windows like clicking X (the app can still ask
+    to save your work). Elsewhere, or if it has no windows, it asks the process to quit."""
+    windows = niri_windows()
+    if windows is not None:
+        ids = window_ids_for(app, windows)
+        if ids:
+            return close_windows(ids) > 0
     name = app.binary
     if not name:
         return False

@@ -92,12 +92,19 @@ class Router:
             if _run(["niri", "msg", "action", "close-window"]):
                 return Reply("Closed.")
             return Reply("I can only close windows under niri.")
-        m = re.fullmatch(r"(close|quit|kill|exit)\s+(the\s+|my\s+)?(.+?)(\s+app)?", low)
+        m = re.fullmatch(r"(close|quit|kill|exit|shut)\s+(down\s+)?(all\s+)?(the\s+|my\s+)?(.+?)"
+                         r"(\s+(app|application|program|windows?))?", low)
         if m:
-            app = self.find(m.group(3))
-            if not app:
-                return Reply(handled=False)
-            return Reply(f"Closing {app.name}." if appmod.close(app) else f"{app.name} isn't running.")
+            name = m.group(5)
+            app = self.find(name)
+            if app:
+                return Reply(f"Closing {app.name}." if appmod.close(app)
+                             else f"{app.name} isn't running.")
+            windows = appmod.niri_windows()
+            ids = appmod.window_ids_named(name, windows) if windows else []
+            if ids and appmod.close_windows(ids):
+                return Reply(f"Closing {name}.")
+            return Reply(handled=False)
 
         m = re.fullmatch(r"(turn |set )?(the )?volume (up|down)|(louder|quieter)", low)
         if m:
