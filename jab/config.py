@@ -104,7 +104,29 @@ class Config:
         return self.raw[section]
 
 
+def load_env_file(path: Path | None = None) -> None:
+    """Read KEY=value lines from ~/.config/jab/env, so API keys work from any shell.
+
+    Variables already set in the environment win.
+    """
+    p = path or config_dir() / "env"
+    try:
+        lines = p.read_text().splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.removeprefix("export ").strip()
+        value = value.strip().strip("'\"")
+        if key and value and not os.environ.get(key):
+            os.environ[key] = value
+
+
 def load(path: str | Path | None = None) -> Config:
+    load_env_file()
     p = Path(path).expanduser() if path else config_dir() / "config.toml"
     if p.exists():
         with open(p, "rb") as f:

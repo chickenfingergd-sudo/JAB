@@ -45,3 +45,18 @@ def test_matching(tmp_path):
 def test_aliases(tmp_path):
     lst = make_apps(tmp_path)
     assert apps.find_app("games", lst, {"games": "steam"}).name == "Steam"
+
+
+def test_env_file(tmp_path, monkeypatch):
+    from jab import config
+
+    env = tmp_path / "env"
+    env.write_text("# comment\nNVIDIA_API_KEY=nvapi-abc\nANTHROPIC_API_KEY=\nexport OTHER_X='q'\n")
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("OTHER_X", raising=False)
+    config.load_env_file(env)
+    import os
+    assert os.environ["NVIDIA_API_KEY"] == "nvapi-abc"
+    assert os.environ["ANTHROPIC_API_KEY"] == ""
+    assert os.environ["OTHER_X"] == "q"

@@ -46,7 +46,7 @@ JAB uses the Anthropic API (a Claude Console account, billed per use, separate f
   ANTHROPIC_API_KEY=sk-ant-...
   ```
 
-  The background service reads that file. When you run `jab` from a terminal, export the key in your shell too, or run `set -a; . ~/.config/jab/env; set +a` first.
+  JAB reads that file itself, both as a service and from any terminal (bash, fish or zsh).
 
 ## Use
 
