@@ -23,7 +23,9 @@ def data_dir() -> Path:
 DEFAULTS: dict[str, Any] = {
     "wake": {
         # Phrases Vosk listens for. Variants help when the model hears "jab" as a similar word.
-        "phrases": ["hey jab", "hey jabb", "a jab", "hey job"],
+        "phrases": ["hey jab"],
+        # Double-check each wake with Whisper before answering. Fewer false wakes, ~0.5 s slower.
+        "verify": True,
         "model_path": str(data_dir() / "models" / "vosk-model-small-en-us-0.15"),
     },
     "listen": {

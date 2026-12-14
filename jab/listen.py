@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import sys
 import time
 from collections import deque
@@ -56,6 +57,20 @@ def rms(block: bytes) -> float:
     return float(np.sqrt(np.mean(a * a))) if a.size else 0.0
 
 
+DISTRACTORS = ["hey", "hi", "hello", "okay", "yeah", "a", "the", "and", "i", "you", "it", "is",
+               "that", "what", "job", "jack", "jeb", "jeff", "john", "jam", "jazz", "dad", "jet",
+               "chat", "check", "chap", "grab", "drab", "crab", "cab", "lab", "tab", "jabber",
+               "day", "say", "they", "hate", "stay", "play", "may", "way", "babe", "page"]
+
+# Whisper's spelling of the wake phrase when it double-checks it.
+WAKE_CHECK = re.compile(r"\b(hey|hay|hi|okay|ok|yo)\b[\s,.!-]*(jab|jabb|jabs|jeb|jap|jav|j\.?a\.?b)\b",
+                        re.IGNORECASE)
+
+
+def confirms_wake(text: str) -> bool:
+    return bool(WAKE_CHECK.search(text))
+
+
 class WakeWord:
     def __init__(self, model_path: str, phrases: list[str], sample_rate: int = 16000):
         import vosk
@@ -72,7 +87,10 @@ class WakeWord:
     def _new(self) -> None:
         import vosk
 
-        grammar = json.dumps(self.phrases + ["[unk]"])
+        # Other common words give the recognizer somewhere to put ordinary speech, so it doesn't
+        # squeeze every sentence that starts with "hey" into the wake phrase.
+        extra = [w for w in DISTRACTORS if w not in " ".join(self.phrases).split()]
+        grammar = json.dumps(self.phrases + extra + ["[unk]"])
         self.rec = vosk.KaldiRecognizer(self.model, self.rate, grammar)
 
     def _hit(self, text: str) -> bool:
@@ -141,8 +159,8 @@ class Transcriber:
         s = cfg["stt"]
         self.model = WhisperModel(s["model"], device=s["device"], compute_type=s["compute_type"])
 
-    def transcribe(self, audio: np.ndarray) -> str:
+    def transcribe(self, audio: np.ndarray, prompt: str = "Hey JAB, open Brave.") -> str:
         segments, _ = self.model.transcribe(
             audio, language="en", beam_size=1, condition_on_previous_text=False,
-            initial_prompt="Hey JAB, open Brave.")
+            initial_prompt=prompt or None)
         return " ".join(s.text.strip() for s in segments).strip()

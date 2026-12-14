@@ -2,9 +2,11 @@
 # Anything you leave out uses the default in jab/config.py.
 
 [wake]
-# Vosk listens only for these phrases. Add a variant if JAB misses you, remove one if it
-# wakes up by accident.
-phrases = ["hey jab", "hey jabb", "a jab", "hey job"]
+# Vosk listens for these phrases. Add a variant (like "hey jabb") if JAB misses you.
+phrases = ["hey jab"]
+# Double-check every wake with Whisper before answering: far fewer false wakes, about half a
+# second slower. Set to false if JAB misses you too often.
+verify = true
 
 [listen]
 device = ""            # mic name or number from `python -m sounddevice`; "" = default

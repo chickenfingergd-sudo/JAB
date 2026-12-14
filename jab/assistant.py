@@ -66,7 +66,12 @@ class Assistant:
             return 0
 
     def run_voice(self) -> int:
-        from jab.listen import Microphone, Recorder, Transcriber, WakeWord
+        from collections import deque
+
+        import numpy as np
+
+        from jab.listen import BLOCK_SECONDS, Microphone, Recorder, Transcriber, WakeWord, \
+            confirms_wake
         from jab.speech import chime
 
         lc = self.cfg["listen"]
@@ -78,14 +83,28 @@ class Assistant:
         recorder = Recorder(self.cfg)
         print(f"[jab] ready. Say \"{wc['phrases'][0]}\".", flush=True)
 
+        verify = bool(wc.get("verify", True))
+        recent: deque[bytes] = deque(maxlen=int(2.5 / BLOCK_SECONDS))  # audio before the wake
+
         with Microphone(rate, lc["device"] or None) as mic:
             while True:
                 block = mic.read()
                 if block is None:
                     continue
+                recent.append(block)
                 if not wake.heard(block):
                     recorder.observe_idle(block)
                     continue
+                if verify:
+                    # Vosk is quick but easily fooled, so let Whisper check the last few seconds.
+                    clip = np.frombuffer(b"".join(recent), np.int16).astype(np.float32) / 32768
+                    heard = stt.transcribe(clip, prompt="")
+                    if not confirms_wake(heard):
+                        print(f"[jab] ignored false wake: {heard!r}", flush=True)
+                        recent.clear()
+                        wake.reset()
+                        continue
+                recent.clear()
                 chime()
                 audio = recorder.record(mic)
                 t0 = time.monotonic()
