@@ -40,6 +40,56 @@ def _run(argv: list[str]) -> bool:
     return subprocess.run(argv, check=False, capture_output=True, timeout=5).returncode == 0
 
 
+# Spoken words for symbols, for commands like "ls dash la".
+SPOKEN_SYMBOLS = [(r"\bdash dash\b ?", "--"), (r"\b(dash|minus|hyphen)\b ?", "-"),
+                  (r" ?\bdot\b ?", "."), (r" ?\bslash\b ?", "/"), (r"\btilde\b", "~"),
+                  (r" ?\bpipe\b ?", " | ")]
+
+# Never run these from a voice command: one misheard word could cost you files.
+DANGEROUS = {"rm", "rmdir", "dd", "mkfs", "shred", "wipefs", "fdisk", "parted", "sudo", "doas",
+             "su", "chmod", "chown", "mv", "kill", "killall", "pkill", "shutdown", "reboot",
+             "poweroff", "halt", "truncate", "format", "systemctl", "pacman", "paru", "yay"}
+
+TERMINAL_PATTERNS = [
+    r"(open|launch|start|bring up|pull up) (up )?(a |the |my )?(new )?terminal,? (and|then|to)? ?"
+    r"(run|type|execute|start|launch|open|do)\s+(?P<cmd>.+)",
+    r"(run|execute|start|launch|open) (?P<cmd>.+?) in (a|the|my) (new )?terminal",
+    r"in (a|the|my) (new )?terminal,? (run|type|execute|start|launch|open)\s+(?P<cmd>.+)",
+    r"(run|execute) (the )?command (?P<cmd>.+)",
+]
+
+
+def spoken_to_command(spoken: str) -> str:
+    cmd = spoken.strip().strip("\"'`").rstrip(".!?").lower()
+    cmd = re.sub(r"^(the )?(command|program) ", "", cmd)
+    for pattern, symbol in SPOKEN_SYMBOLS:
+        cmd = re.sub(pattern, symbol, cmd)
+    return re.sub(r"\s+", " ", cmd).strip()
+
+
+def fix_program_name(cmd: str) -> str | None:
+    """Make sure the program exists. Whisper may hear "cava" as "kava", so pick the closest
+    installed program when the heard one doesn't exist."""
+    import difflib
+    import os
+
+    words = cmd.split()
+    if not words:
+        return None
+    if shutil.which(words[0]):
+        return cmd
+    programs = set()
+    for d in os.environ.get("PATH", "").split(":"):
+        try:
+            programs.update(os.listdir(d))
+        except OSError:
+            continue
+    close = difflib.get_close_matches(words[0], programs, n=1, cutoff=0.75)
+    if not close:
+        return None
+    return " ".join([close[0], *words[1:]])
+
+
 class Router:
     def __init__(self, cfg, app_list: list[appmod.DesktopApp] | None = None,
                  launcher: Callable[[appmod.DesktopApp], None] | None = None):
@@ -81,6 +131,15 @@ class Router:
         if re.fullmatch(r"(new conversation|start over|forget (that|everything|the conversation)"
                         r"|clear (the )?(conversation|memory))", low):
             return Reply("Okay, starting fresh.", reset_memory=True)
+
+        for pattern in TERMINAL_PATTERNS:
+            m = re.fullmatch(pattern, low)
+            if m:
+                return self._terminal(m.group("cmd"))
+        if re.fullmatch(r"(open|launch|start|bring up|pull up) (up )?(a |the |my )?(new )?terminal"
+                        r"( window)?", low):
+            term = appmod.open_terminal(self.cfg["apps"].get("terminal", ""))
+            return Reply("Opening a terminal." if term else "I couldn't find a terminal app.")
 
         m = re.fullmatch(r"(open|launch|start|run|load|fire up|bring up)\s+(up\s+)?(the\s+|my\s+)?(.+?)"
                          r"(\s+(app|application|program))?", low)
@@ -124,6 +183,24 @@ class Router:
             return Reply(f"It's {dt.date.today().strftime('%A, %B %-d')}.")
 
         return Reply(handled=False)
+
+    def _terminal(self, spoken: str) -> Reply:
+        cmd = spoken_to_command(spoken)
+        if not cmd:
+            return Reply("What should I run?")
+        if cmd.split()[0] in DANGEROUS or re.search(r"[;&|>]\s*(" + "|".join(DANGEROUS) + r")\b",
+                                                    cmd):
+            return Reply(f"I won't run {cmd.split()[0]} from a voice command. Type that one "
+                         "yourself.")
+        fixed = fix_program_name(cmd)
+        if not fixed:
+            return Reply(f"I couldn't find a program called {cmd.split()[0]}.")
+        if fixed.split()[0] in DANGEROUS:
+            return Reply("I won't run that from a voice command.")
+        term = appmod.open_terminal(self.cfg["apps"].get("terminal", ""), fixed)
+        if not term:
+            return Reply("I couldn't find a terminal app.")
+        return Reply(f"Running {fixed}.")
 
     def _open(self, name: str, definite: bool = True) -> Reply:
         name = re.sub(r"^(the|my)\s+", "", name.strip())

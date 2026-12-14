@@ -119,3 +119,51 @@ def test_close_spotify_closes_its_chromium_window_too(router, niri):
 def test_close_terminal_program_by_title(router, niri):
     router.handle("close cava")
     assert niri == [89]
+
+
+@pytest.fixture
+def term(monkeypatch):
+    from jab import commands
+
+    ran = []
+    monkeypatch.setattr(apps, "open_terminal", lambda t="", c="": ran.append(c) or "alacritty")
+    installed = {"cava", "btop", "ls", "fastfetch", "rm", "git"}
+    monkeypatch.setattr(commands.shutil, "which", lambda p: p if p in installed else None)
+    monkeypatch.setenv("PATH", "/fakebin")
+    monkeypatch.setattr("os.listdir", lambda d: sorted(installed))
+    return ran
+
+
+@pytest.mark.parametrize("text,cmd", [
+    ("Hey JAB, open a terminal and run cava.", "cava"),
+    ("open terminal and run btop", "btop"),
+    ("open a new terminal then type fastfetch", "fastfetch"),
+    ("run cava in a terminal", "cava"),
+    ("in the terminal run ls dash la", "ls -la"),
+    ("open a terminal and run git status", "git status"),
+    ("open a terminal and run kava", "cava"),  # misheard
+])
+def test_run_in_terminal(router, term, text, cmd):
+    reply = router.handle(text)
+    assert term == [cmd], reply.say
+    assert reply.say == f"Running {cmd}."
+
+
+def test_refuses_dangerous(router, term):
+    assert "won't run" in router.handle("open a terminal and run rm dash rf tilde").say
+    assert "won't run" in router.handle("open a terminal and run ls; rm stuff").say
+    assert term == []
+
+
+def test_unknown_program(router, term):
+    assert "couldn't find a program" in router.handle("open a terminal and run zzzqqq").say
+
+
+def test_plain_terminal(router, term):
+    assert router.handle("open a terminal").say == "Opening a terminal."
+    assert term == [""]
+
+
+def test_terminal_argv():
+    assert apps.terminal_argv("alacritty", ["cava"]) == ["alacritty", "-e", "cava"]
+    assert apps.terminal_argv("kitty", ["cava"]) == ["kitty", "cava"]

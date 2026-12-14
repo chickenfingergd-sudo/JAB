@@ -4,6 +4,7 @@ A voice assistant for Linux. Say **"hey JAB"**, then a request:
 
 - **"open Brave"**, "launch Steam", "open the file manager": JAB finds the app from its `.desktop` file and starts it.
 - **"close Brave"** closes all of an app's windows, like clicking X (through niri). Also "close this window", "volume up", "mute", "what time is it".
+- **"open a terminal and run cava"** (or "run btop in a terminal", "in the terminal run ls dash la") opens your terminal running that command, and leaves you at your shell afterwards. JAB won't run risky commands like `rm`, `sudo`, `mv` or `pacman` by voice.
 - **Anything else**, like "how far away is the moon?", goes to an AI model (Claude by default, or NVIDIA's free API), and JAB reads the answer aloud. It remembers the conversation for a few minutes, so follow-up questions work.
 
 Listening is offline: the wake word (Vosk) and speech to text (Whisper via faster-whisper) run on your machine. Only questions that aren't local commands are sent to the AI model. The voice is Piper (offline), with espeak-ng as a fallback.

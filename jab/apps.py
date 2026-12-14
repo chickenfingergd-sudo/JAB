@@ -181,13 +181,39 @@ def spawn(argv: list[str], cwd: str | None = None) -> None:
                      start_new_session=True)
 
 
+def terminal_argv(term: str, argv: list[str]) -> list[str]:
+    """How each terminal wants the program it should run."""
+    name = os.path.basename(term)
+    if name in ("kitty", "foot", "footclient"):
+        return [term, *argv]
+    if name == "wezterm":
+        return [term, "start", "--", *argv]
+    if name in ("gnome-terminal", "kgx", "ptyxis"):
+        return [term, "--", *argv]
+    return [term, "-e", *argv]  # alacritty, ghostty, konsole, xterm, ...
+
+
 def launch(app: DesktopApp, terminal: str = "") -> None:
     argv = app.command()
     if app.terminal:
         term = detect_terminal(terminal)
         if term:
-            argv = [term, "-e", *argv]
+            argv = terminal_argv(term, argv)
     spawn(argv, cwd=app.workdir or None)
+
+
+def open_terminal(terminal: str = "", command: str = "") -> str | None:
+    """Open a terminal, optionally running a shell command in it. The terminal stays open
+    afterwards, at your normal shell, so you can see the output. Returns the terminal used."""
+    term = detect_terminal(terminal)
+    if not term:
+        return None
+    if not command:
+        spawn([term])
+        return term
+    shell = os.environ.get("SHELL") or "/bin/sh"
+    spawn(terminal_argv(term, [shell, "-c", f"{command}; exec {shell}"]))
+    return term
 
 
 def niri_env() -> dict | None:
