@@ -109,10 +109,11 @@ class Router:
             ok = _run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
             return Reply("" if ok else "I couldn't change the volume.")
 
-        if re.fullmatch(r"what('s| is) the time|what time is it|time", low):
+        if re.fullmatch(r"what('s| is) the time( right now| now)?|what time is it( right now| now)?|time", low):
             now = dt.datetime.now()
             return Reply(f"It's {now.strftime('%-I:%M %p')}.")
-        if re.fullmatch(r"what('s| is) (the date|today('s date)?)|what day is (it|today)", low):
+        if re.fullmatch(r"what('s| is) (the date|today('s date)?)( today)?|what day is (it|today)( today)?"
+                        r"|what('s| is) today|what day of the week is it( today)?", low):
             return Reply(f"It's {dt.date.today().strftime('%A, %B %-d')}.")
 
         return Reply(handled=False)

@@ -131,7 +131,13 @@ class OpenAICompatibleBrain:
         self.memory_turns = int(cfg["llm"]["memory_turns"])
         self.memory_seconds = float(cfg["llm"]["memory_minutes"]) * 60
         key = c.get("api_key") or os.environ.get(c["api_key_env"], "")
-        self.client = openai.OpenAI(base_url=c["base_url"], api_key=key or "missing")
+        # Free endpoints can queue a request for minutes. Don't wait that long: in auto mode a
+        # model that doesn't start answering in time is skipped for a faster one.
+        self.timeout = float(c.get("timeout_seconds", 20))
+        self.client = openai.OpenAI(base_url=c["base_url"], api_key=key or "missing",
+                                    timeout=openai.Timeout(self.timeout, connect=10.0),
+                                    max_retries=0)
+        self.auto = c["model"] == "auto"
         self.has_key = bool(key)
         self.key_env = c["api_key_env"]
         self.history: list[dict] = []
@@ -181,8 +187,15 @@ class OpenAICompatibleBrain:
                     raise
                 print(f"[jab] model {self.model} failed ({e.status_code}), trying another",
                       flush=True)
-                self.dead.add(self.model)
-                self.model = "auto"
+            except openai.APITimeoutError:
+                if not self.auto:
+                    raise
+                print(f"[jab] model {self.model} took over {self.timeout:.0f}s, trying another",
+                      flush=True)
+            self.dead.add(self.model)
+            self.model = "auto"
+            if self.cache.exists():
+                self.cache.unlink()
         raise LookupError("no working chat model found")
 
     def ask(self, question: str) -> Iterator[str]:
@@ -222,6 +235,9 @@ class OpenAICompatibleBrain:
         except openai.APIStatusError as e:
             yield f"{self.name} returned an error, status {e.status_code}."
             return
+        except openai.APITimeoutError:
+            yield f"{self.name} is taking too long to answer. Try again in a moment."
+            return
         except openai.APIConnectionError:
             yield f"I can't reach {self.name}. Check your internet connection."
             return
@@ -236,9 +252,10 @@ def cache_file(provider: str) -> Path:
 
 # Free NVIDIA models come and go (a retired one answers 410), so "auto" picks one from what is
 # listed right now. Earlier patterns are preferred: big general chat models that answer fast.
-PREFERRED = ["llama-4-maverick", "llama-3.3-70b", "llama-4", "mistral-medium", "mistral-large",
-             "qwen3", "kimi", "glm", "deepseek", "gpt-oss", "nemotron", "llama", "mistral", "qwen",
-             "gemma"]
+# Mid-sized models first: huge ones (hundreds of billions of parameters) are slow on the free tier.
+PREFERRED = ["llama-3.3-70b", "llama-4-maverick", "llama-4-scout", "llama-4", "mistral-small",
+             "mistral-medium", "gpt-oss-120b", "gpt-oss", "qwen3-next", "qwen3", "gemma-3",
+             "nemotron", "llama", "mistral", "qwen", "gemma", "kimi", "glm", "deepseek"]
 NOT_CHAT = ["embed", "rerank", "guard", "safety", "reward", "parse", "ocr", "clip", "vision",
             "-vl", "vila", "deplot", "kosmos", "fuyu", "paligemma", "neva", "coder", "code",
             "retriever", "nv-embed", "asr", "tts", "translate", "riva", "detector", "pii",

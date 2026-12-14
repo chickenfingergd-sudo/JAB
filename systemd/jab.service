@@ -11,8 +11,9 @@ Environment=PYTHONUNBUFFERED=1
 ExecStart=@JAB@
 Restart=on-failure
 RestartSec=3
-# Apps JAB opens are spawned through niri or their own scope, but never take them down with JAB.
-KillMode=process
+# Apps JAB opens run outside this unit (spawned by niri or in their own scope), so stopping
+# JAB stops only JAB.
+TimeoutStopSec=5
 
 [Install]
 WantedBy=graphical-session.target

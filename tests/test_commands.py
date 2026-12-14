@@ -59,3 +59,8 @@ def test_custom_command(router, monkeypatch):
     router.cfg.raw["commands"] = {"lock the screen": "loginctl lock-session"}
     assert router.handle("Hey JAB, lock the screen.").say == "Done."
     assert ran == [["sh", "-c", "loginctl lock-session"]]
+
+
+@pytest.mark.parametrize("text", ["What day is it today?", "what's the date today", "what is today"])
+def test_date_questions_stay_local(router, text):
+    assert router.handle(text).say.startswith("It's")

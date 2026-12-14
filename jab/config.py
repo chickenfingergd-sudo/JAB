@@ -60,6 +60,7 @@ DEFAULTS: dict[str, Any] = {
         "base_url": "https://integrate.api.nvidia.com/v1",
         "model": "auto",  # picks a live chat model; or set one, e.g. "meta/llama-3.3-70b-instruct"
         "max_tokens": 1024,
+        "timeout_seconds": 20,
         "api_key_env": "NVIDIA_API_KEY",
         "api_key": "",
     },
@@ -68,6 +69,7 @@ DEFAULTS: dict[str, Any] = {
         "base_url": "http://localhost:11434/v1",
         "model": "llama3.2",
         "max_tokens": 1024,
+        "timeout_seconds": 60,
         "api_key_env": "OPENAI_API_KEY",
         "api_key": "local",
     },
