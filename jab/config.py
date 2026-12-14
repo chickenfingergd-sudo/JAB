@@ -45,13 +45,31 @@ DEFAULTS: dict[str, Any] = {
         "espeak_voice": "en-us",
         "espeak_speed": 170,
     },
+    "llm": {
+        "provider": "claude",  # claude | nvidia (free tier at build.nvidia.com) | openai
+        "memory_turns": 8,  # past exchanges kept as context
+        "memory_minutes": 5,  # forget the conversation after this long idle
+    },
     "claude": {
         "model": "claude-opus-5-5",
         "effort": "low",  # low keeps spoken answers quick
         "max_tokens": 2048,
-        "memory_turns": 8,  # past exchanges kept as context
-        "memory_minutes": 5,  # forget the conversation after this long idle
         "api_key": "",  # optional; ANTHROPIC_API_KEY or `ant auth login` also work
+    },
+    "nvidia": {
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "model": "meta/llama-3.3-70b-instruct",
+        "max_tokens": 1024,
+        "api_key_env": "NVIDIA_API_KEY",
+        "api_key": "",
+    },
+    # Any other OpenAI-compatible server, e.g. a local Ollama: base_url = "http://localhost:11434/v1"
+    "openai": {
+        "base_url": "http://localhost:11434/v1",
+        "model": "llama3.2",
+        "max_tokens": 1024,
+        "api_key_env": "OPENAI_API_KEY",
+        "api_key": "local",
     },
     "apps": {
         "terminal": "",  # used for Terminal=true apps; empty = auto-detect

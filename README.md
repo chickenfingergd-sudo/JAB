@@ -4,9 +4,9 @@ A voice assistant for Linux. Say **"hey JAB"**, then a request:
 
 - **"open Brave"**, "launch Steam", "open the file manager": JAB finds the app from its `.desktop` file and starts it.
 - **"close this window"** (niri), "close Brave", "volume up", "mute", "what time is it".
-- **Anything else**, like "how far away is the moon?", goes to Claude, and JAB reads the answer aloud. It remembers the conversation for a few minutes, so follow-up questions work.
+- **Anything else**, like "how far away is the moon?", goes to an AI model (Claude by default, or NVIDIA's free API), and JAB reads the answer aloud. It remembers the conversation for a few minutes, so follow-up questions work.
 
-Listening is offline: the wake word (Vosk) and speech to text (Whisper via faster-whisper) run on your machine. Only questions that aren't local commands are sent to Claude. The voice is Piper (offline), with espeak-ng as a fallback.
+Listening is offline: the wake word (Vosk) and speech to text (Whisper via faster-whisper) run on your machine. Only questions that aren't local commands are sent to the AI model. The voice is Piper (offline), with espeak-ng as a fallback.
 
 Built for CachyOS (Arch) with the niri compositor, but it should work on any Linux desktop with PipeWire.
 
@@ -20,7 +20,24 @@ cd JAB
 
 The script installs the Arch packages (`python portaudio pipewire-alsa wireplumber espeak-ng unzip curl`), creates a Python environment in `~/.local/share/jab/venv`, downloads the models (about 250 MB in total), links `jab` into `~/.local/bin`, and writes `~/.config/jab/config.toml` and `~/.config/jab/env`.
 
-Then give JAB access to Claude. JAB uses the Anthropic API (a Claude Console account, billed per use, separate from a claude.ai subscription). Either:
+Then pick who answers your questions, in `~/.config/jab/config.toml`:
+
+```toml
+[llm]
+provider = "nvidia"   # or "claude" (the default), or "openai" for a local Ollama
+```
+
+### Free option: NVIDIA
+
+1. Sign in at https://build.nvidia.com (a free NVIDIA developer account) and click **Get API Key**. Keys start with `nvapi-`.
+2. Put it in `~/.config/jab/env`: `NVIDIA_API_KEY=nvapi-...`
+3. Set `provider = "nvidia"` as above. The default model is `meta/llama-3.3-70b-instruct`; any chat model id from build.nvidia.com works in `[nvidia] model`.
+
+The free tier is rate limited and meant for trying things out. Some people get a 401 or 403 from chat requests even with a valid key; NVIDIA's forum says that account needs the "Public API Endpoints" permission turned on.
+
+### Claude
+
+JAB uses the Anthropic API (a Claude Console account, billed per use, separate from a claude.ai subscription). Either:
 
 - **Sign in with your browser** using Anthropic's `ant` CLI: `go install github.com/anthropics/anthropic-cli/v2/cmd/ant@latest` (needs `sudo pacman -S go`), then `ant auth login`. Make sure it is Anthropic's `ant` and not Apache Ant (`which -a ant`). If Claude Code ever warns that its own `/login` is expiring, run `/login` there first, or it may switch to this sign-in and bill the Console account.
 - **Or use an API key**: create one at https://platform.claude.com/settings/keys and put it in `~/.config/jab/env`:

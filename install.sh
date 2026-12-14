@@ -50,9 +50,14 @@ if [ ! -f "$CONF/config.toml" ]; then
     say "Wrote $CONF/config.toml"
 fi
 if [ ! -f "$CONF/env" ]; then
-    printf '# Your Anthropic API key, from https://platform.claude.com/settings/keys\nANTHROPIC_API_KEY=\n' > "$CONF/env"
+    printf '%s\n' \
+        '# Fill in the key for the provider set in config.toml [llm].' \
+        '# Claude (paid): https://platform.claude.com/settings/keys' \
+        'ANTHROPIC_API_KEY=' \
+        '# NVIDIA (free tier): https://build.nvidia.com, click "Get API Key"' \
+        'NVIDIA_API_KEY=' > "$CONF/env"
     chmod 600 "$CONF/env"
-    say "Wrote $CONF/env  <- put your Anthropic API key in here"
+    say "Wrote $CONF/env  <- put your API key in here"
 fi
 
 mkdir -p "$HOME/.config/systemd/user"

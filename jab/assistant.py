@@ -26,9 +26,9 @@ class Assistant:
     @property
     def brain(self):
         if self._brain is None:
-            from jab.brain import Brain
+            from jab.brain import make_brain
 
-            self._brain = Brain(self.cfg)
+            self._brain = make_brain(self.cfg)
         return self._brain
 
     def say(self, text: str) -> None:
