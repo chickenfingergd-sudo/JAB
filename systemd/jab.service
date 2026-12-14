@@ -1,0 +1,18 @@
+[Unit]
+Description=JAB voice assistant
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+EnvironmentFile=-%h/.config/jab/env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@JAB@
+Restart=on-failure
+RestartSec=3
+# Apps JAB opens are spawned through niri or their own scope, but never take them down with JAB.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

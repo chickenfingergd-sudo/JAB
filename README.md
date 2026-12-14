@@ -1,0 +1,95 @@
+# JAB
+
+A voice assistant for Linux. Say **"hey JAB"**, then a request:
+
+- **"open Brave"**, "launch Steam", "open the file manager": JAB finds the app from its `.desktop` file and starts it.
+- **"close this window"** (niri), "close Brave", "volume up", "mute", "what time is it".
+- **Anything else**, like "how far away is the moon?", goes to Claude, and JAB reads the answer aloud. It remembers the conversation for a few minutes, so follow-up questions work.
+
+Listening is offline: the wake word (Vosk) and speech to text (Whisper via faster-whisper) run on your machine. Only questions that aren't local commands are sent to Claude. The voice is Piper (offline), with espeak-ng as a fallback.
+
+Built for CachyOS (Arch) with the niri compositor, but it should work on any Linux desktop with PipeWire.
+
+## Install
+
+```sh
+git clone https://github.com/chickenfingergd-sudo/JAB.git
+cd JAB
+./install.sh
+```
+
+The script installs the Arch packages (`python portaudio pipewire-alsa wireplumber espeak-ng unzip curl`), creates a Python environment in `~/.local/share/jab/venv`, downloads the models (about 250 MB in total), links `jab` into `~/.local/bin`, and writes `~/.config/jab/config.toml` and `~/.config/jab/env`.
+
+Then give JAB access to Claude. JAB uses the Anthropic API (a Claude Console account, billed per use, separate from a claude.ai subscription). Either:
+
+- **Sign in with your browser** using Anthropic's `ant` CLI: `go install github.com/anthropics/anthropic-cli/v2/cmd/ant@latest` (needs `sudo pacman -S go`), then `ant auth login`. Make sure it is Anthropic's `ant` and not Apache Ant (`which -a ant`). If Claude Code ever warns that its own `/login` is expiring, run `/login` there first, or it may switch to this sign-in and bill the Console account.
+- **Or use an API key**: create one at https://platform.claude.com/settings/keys and put it in `~/.config/jab/env`:
+
+  ```sh
+  ANTHROPIC_API_KEY=sk-ant-...
+  ```
+
+  The background service reads that file. When you run `jab` from a terminal, export the key in your shell too, or run `set -a; . ~/.config/jab/env; set +a` first.
+
+## Use
+
+```sh
+jab --text          # type requests instead of talking: good first test
+jab --say "hello"   # test the voice
+jab --find-app brave   # see which app a spoken name opens
+jab --list-apps     # every app JAB knows about
+jab                 # listen for "hey JAB"
+```
+
+To start JAB with your desktop session, as a systemd user service:
+
+```sh
+systemctl --user enable --now jab
+journalctl --user -u jab -f    # see what it hears and says
+```
+
+Under niri, apps JAB opens are spawned by niri itself, so they keep running if JAB restarts.
+
+## Configure
+
+Edit `~/.config/jab/config.toml` (see [config.example.toml](config.example.toml)). Useful settings:
+
+- `[apps.aliases]`: names you say mapped to apps, e.g. `"music" = "spotify"`.
+- `[commands]`: your own phrases mapped to shell commands, e.g. `"lock the screen" = "loginctl lock-session"`.
+- `[wake] phrases`: add a variant if JAB misses "hey JAB", remove one if it wakes by accident.
+- `[stt] model`: `tiny.en` is faster, `small.en` is more accurate.
+- `[claude] model` and `effort`.
+
+Restart after changes: `systemctl --user restart jab`.
+
+## How it works
+
+```
+mic (PipeWire) -> Vosk, grammar limited to "hey jab"  --wake-->  chime
+    -> record until you pause -> faster-whisper -> text
+    -> local command router (jab/commands.py) -- open app / volume / time ...
+    -> otherwise Claude (jab/brain.py), streamed sentence by sentence -> Piper -> speakers
+```
+
+| File | Job |
+| --- | --- |
+| `jab/listen.py` | microphone, wake word, recording, speech to text |
+| `jab/commands.py` | local commands |
+| `jab/apps.py` | finding and launching `.desktop` apps |
+| `jab/brain.py` | Claude, with short-term conversation memory |
+| `jab/speech.py` | Piper / espeak-ng voice and the wake chime |
+| `jab/assistant.py` | main loop and command line |
+
+## Troubleshooting
+
+- **JAB never wakes up.** Run `jab` in a terminal and watch the output. Check your mic with `python -m sounddevice` (inside the venv: `~/.local/share/jab/venv/bin/python -m sounddevice`) and set `[listen] device`. Try adding phrases to `[wake] phrases`.
+- **It keeps recording after I stop talking.** Raise `[listen] min_rms`.
+- **"I couldn't find an app called ..."** Run `jab --find-app NAME` and add an alias.
+- **Robotic voice.** The Piper voice didn't download; rerun `./install.sh`.
+
+## Develop
+
+```sh
+~/.local/share/jab/venv/bin/pip install pytest
+~/.local/share/jab/venv/bin/python -m pytest
+```

@@ -1,0 +1,27 @@
+[project]
+name = "jab"
+version = "0.1.0"
+description = "JAB: a local-first voice assistant for Linux that answers questions with Claude"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.20",
+    "numpy",
+    "sounddevice",
+    "vosk",
+    "faster-whisper",
+    "piper-tts>=1.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+jab = "jab.assistant:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["jab*"]

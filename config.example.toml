@@ -1,0 +1,38 @@
+# JAB settings. Copied to ~/.config/jab/config.toml by install.sh.
+# Anything you leave out uses the default in jab/config.py.
+
+[wake]
+# Vosk listens only for these phrases. Add a variant if JAB misses you, remove one if it
+# wakes up by accident.
+phrases = ["hey jab", "hey jabb", "a jab", "hey job"]
+
+[listen]
+device = ""            # mic name or number from `python -m sounddevice`; "" = default
+silence_seconds = 0.9  # how long a pause ends your request
+min_rms = 350          # raise this if JAB records forever in a noisy room
+
+[stt]
+model = "base.en"      # tiny.en is faster, small.en is more accurate
+
+[tts]
+engine = "auto"        # auto (Piper, else espeak-ng) | piper | espeak | none
+
+[claude]
+model = "claude-opus-5-5"
+effort = "low"         # low | medium | high: higher thinks longer before answering
+memory_minutes = 5     # JAB remembers the conversation until it's idle this long
+
+[apps]
+terminal = ""          # for terminal apps like btop; "" = auto-detect (foot, alacritty, kitty...)
+
+[apps.aliases]
+# what you say = app name or .desktop id
+"browser" = "brave"
+"web browser" = "brave"
+"files" = "file manager"
+# "music" = "spotify"
+
+[commands]
+# Exact phrase = shell command. Checked before everything else.
+# "lock the screen" = "loginctl lock-session"
+# "power off the screen" = "niri msg action power-off-monitors"

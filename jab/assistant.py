@@ -1,0 +1,146 @@
+"""JAB main loop and command line."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+
+from jab import __version__
+from jab import config as configmod
+from jab.commands import Reply, Router
+
+# Things Whisper tends to "hear" in silence or in the wake chime.
+HALLUCINATIONS = {"", "you", "thank you", "thanks for watching", "bye", "so", "okay"}
+
+
+class Assistant:
+    def __init__(self, cfg, speak: bool = True):
+        from jab.speech import Speaker
+
+        self.cfg = cfg
+        self.router = Router(cfg)
+        self.speaker = Speaker(cfg) if speak else None
+        self._brain = None
+
+    @property
+    def brain(self):
+        if self._brain is None:
+            from jab.brain import Brain
+
+            self._brain = Brain(self.cfg)
+        return self._brain
+
+    def say(self, text: str) -> None:
+        if self.speaker:
+            self.speaker.say(text)
+        elif text:
+            print(f"JAB: {text}", flush=True)
+
+    def respond(self, text: str) -> bool:
+        """Handle one request. Returns False when the user asked JAB to quit."""
+        print(f"You: {text}", flush=True)
+        reply: Reply = self.router.handle(text)
+        if reply.reset_memory and self._brain:
+            self._brain.reset()
+        if reply.handled:
+            self.say(reply.say)
+            return not reply.quit
+        for sentence in self.brain.ask(text):
+            self.say(sentence)
+        return True
+
+    def run_text(self) -> int:
+        print("JAB text mode. Type a request, or Ctrl+D to quit.")
+        try:
+            while True:
+                line = input("> ").strip()
+                if line and not self.respond(line):
+                    return 0
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+
+    def run_voice(self) -> int:
+        from jab.listen import Microphone, Recorder, Transcriber, WakeWord
+        from jab.speech import chime
+
+        lc = self.cfg["listen"]
+        wc = self.cfg["wake"]
+        rate = int(lc["sample_rate"])
+        print("[jab] loading models...", flush=True)
+        wake = WakeWord(wc["model_path"], wc["phrases"], rate)
+        stt = Transcriber(self.cfg)
+        recorder = Recorder(self.cfg)
+        print(f"[jab] ready. Say \"{wc['phrases'][0]}\".", flush=True)
+
+        with Microphone(rate, lc["device"] or None) as mic:
+            while True:
+                block = mic.read()
+                if block is None:
+                    continue
+                if not wake.heard(block):
+                    recorder.observe_idle(block)
+                    continue
+                chime()
+                audio = recorder.record(mic)
+                text = stt.transcribe(audio) if audio is not None else ""
+                if re.sub(r"[^a-z ]", "", text.lower()).strip() in HALLUCINATIONS:
+                    chime(rising=False)
+                else:
+                    try:
+                        keep_going = self.respond(text)
+                    except Exception as e:  # keep listening whatever went wrong
+                        print(f"[jab] error: {e!r}", file=sys.stderr, flush=True)
+                        self.say("Sorry, something went wrong.")
+                        keep_going = True
+                    if not keep_going:
+                        return 0
+                mic.flush()
+                wake.reset()
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="jab", description="JAB voice assistant")
+    p.add_argument("--config", help="path to config.toml (default ~/.config/jab/config.toml)")
+    p.add_argument("--text", action="store_true", help="type requests instead of speaking")
+    p.add_argument("--quiet", action="store_true", help="print replies instead of speaking them")
+    p.add_argument("--say", metavar="TEXT", help="speak TEXT and exit (tests the voice)")
+    p.add_argument("--ask", metavar="TEXT", help="handle one request and exit")
+    p.add_argument("--list-apps", action="store_true", help="show the apps JAB can open")
+    p.add_argument("--find-app", metavar="NAME", help="show which app a spoken name matches")
+    p.add_argument("--version", action="version", version=f"jab {__version__}")
+    args = p.parse_args(argv)
+
+    cfg = configmod.load(args.config)
+
+    if args.list_apps or args.find_app:
+        from jab import apps
+
+        app_list = apps.load_apps()
+        if args.find_app:
+            a = apps.find_app(args.find_app, app_list, cfg["apps"]["aliases"])
+            print(f"{a.name}  ({a.id})  ->  {' '.join(a.command())}" if a else "no match")
+        else:
+            for a in sorted(app_list, key=lambda a: a.name.lower()):
+                if not a.no_display:
+                    print(f"{a.name:40} {a.id}")
+        return 0
+
+    jab = Assistant(cfg, speak=not args.quiet)
+    if args.say:
+        jab.say(args.say)
+        return 0
+    if args.ask:
+        jab.respond(args.ask)
+        return 0
+    if args.text:
+        return jab.run_text()
+    try:
+        return jab.run_voice()
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
