@@ -89,7 +89,7 @@ def _press_like_in_spotify() -> str | None:
 
     from jab import apps
 
-    if not shutil.which("wtype"):
+    if not (shutil.which("wtype") or shutil.which("ydotool")):
         return "I need wtype for that. Install it with pacman."
     env = apps.niri_env()
     windows = apps.niri_windows()
@@ -106,13 +106,38 @@ def _press_like_in_spotify() -> str | None:
 
     niri("focus-window", "--id", str(spotify[0]["id"]))
     time.sleep(0.3)
-    r = subprocess.run(["wtype", *LIKE_KEYS], capture_output=True, timeout=5, check=False)
+    ok = _send_like_keys()
     time.sleep(0.15)
     if focused is not None and focused != spotify[0]["id"]:
         niri("focus-window", "--id", str(focused))
-    if r.returncode != 0:
-        return "Sending the shortcut to Spotify failed."
-    return None
+    return None if ok else "I couldn't press keys in Spotify. Check the JAB log for why."
+
+
+# ydotool key codes: 56 = left Alt, 42 = left Shift, 48 = B
+YDOTOOL_LIKE = ["key", "56:1", "42:1", "48:1", "48:0", "42:0", "56:0"]
+
+
+def _send_like_keys() -> bool:
+    """Press Alt+Shift+B. wtype uses the Wayland virtual keyboard; ydotool (a fake USB
+    keyboard) works on any compositor if its daemon is running."""
+    import sys
+
+    tried = []
+    if shutil.which("wtype"):
+        r = subprocess.run(["wtype", *LIKE_KEYS], capture_output=True, text=True, timeout=5,
+                           check=False)
+        if r.returncode == 0:
+            return True
+        tried.append(f"wtype: {r.stderr.strip() or r.returncode}")
+    if shutil.which("ydotool"):
+        r = subprocess.run(["ydotool", *YDOTOOL_LIKE], capture_output=True, text=True,
+                           timeout=5, check=False)
+        if r.returncode == 0:
+            return True
+        tried.append(f"ydotool: {r.stderr.strip() or r.returncode}")
+    print(f"[jab] like shortcut failed: {'; '.join(tried) or 'no key tool'}", file=sys.stderr,
+          flush=True)
+    return False
 
 
 def like_current(unlike: bool = False) -> str:
