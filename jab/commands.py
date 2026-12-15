@@ -216,6 +216,7 @@ class Router:
             if not media.available():
                 return Reply("I need playerctl for that. Install it with pacman.")
             if action in ("like", "unlike"):
+                media.FOCUS_DELAY = float(self.cfg["spotify"]["focus_delay"])
                 return Reply(media.like_current(unlike=action == "unlike"))
             if action == "now":
                 song = media.now_playing()

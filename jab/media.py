@@ -57,6 +57,9 @@ def now_playing() -> str | None:
 # Spotify window, then puts your focus back. That shortcut toggles, so JAB keeps a list of the
 # songs it liked to avoid un-liking one by accident.
 
+# Shorter = less flicker, but too short and Spotify misses the shortcut. Set from config.
+FOCUS_DELAY = 0.12
+
 LIKE_KEYS = ["-M", "alt", "-M", "shift", "-k", "b", "-m", "shift", "-m", "alt"]
 
 
@@ -105,9 +108,9 @@ def _press_like_in_spotify() -> str | None:
                        timeout=5, check=False)
 
     niri("focus-window", "--id", str(spotify[0]["id"]))
-    time.sleep(0.3)
+    time.sleep(FOCUS_DELAY)  # give Spotify (X11) time to receive keyboard focus
     ok = _send_like_keys()
-    time.sleep(0.15)
+    time.sleep(0.04)
     if focused is not None and focused != spotify[0]["id"]:
         niri("focus-window", "--id", str(focused))
     return None if ok else "I couldn't press keys in Spotify. Check the JAB log for why."

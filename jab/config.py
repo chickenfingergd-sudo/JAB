@@ -84,6 +84,9 @@ DEFAULTS: dict[str, Any] = {
             "files": "file manager",
         },
     },
+    "spotify": {
+        "focus_delay": 0.12,  # seconds JAB waits on the Spotify window when liking a song
+    },
     # Spoken phrase -> shell command, checked before anything else.
     "commands": {},
 }

@@ -50,6 +50,11 @@ terminal = ""          # for terminal apps like btop; "" = auto-detect (foot, al
 "files" = "file manager"
 # "music" = "spotify"
 
+[spotify]
+# How long JAB stays on the Spotify window when liking a song. Lower = shorter flicker.
+# If "I like this song" stops working, raise it (try 0.2 or 0.3).
+focus_delay = 0.12
+
 [commands]
 # Exact phrase = shell command. Checked before everything else.
 # "lock the screen" = "loginctl lock-session"
