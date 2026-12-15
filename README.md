@@ -5,6 +5,7 @@ A voice assistant for Linux. Say **"hey JAB"**, then a request:
 - **"open Brave"**, "launch Steam", "open the file manager": JAB finds the app from its `.desktop` file and starts it.
 - **"close Brave"** closes all of an app's windows, like clicking X (through niri). Also "close this window", "volume up", "mute", "what time is it".
 - **"open a terminal and run cava"** (or "run btop in a terminal", "in the terminal run ls dash la") opens your terminal running that command, and leaves you at your shell afterwards. JAB won't run risky commands like `rm`, `sudo`, `mv` or `pacman` by voice.
+- **Music**: "skip this song", "go to the previous song", "pause the music", "resume", "what song is this". Works with Spotify, browser tabs and any player that supports MPRIS, through `playerctl`.
 - **Anything else**, like "how far away is the moon?", goes to an AI model (Claude by default, or NVIDIA's free API), and JAB reads the answer aloud. It remembers the conversation for a few minutes, so follow-up questions work.
 
 Listening is offline: the wake word (Vosk) and speech to text (Whisper via faster-whisper) run on your machine. Only questions that aren't local commands are sent to the AI model. The voice is Piper (offline), with espeak-ng as a fallback.
@@ -19,7 +20,7 @@ cd JAB
 ./install.sh
 ```
 
-The script installs the Arch packages (`python portaudio pipewire-alsa wireplumber espeak-ng unzip curl`), creates a Python environment in `~/.local/share/jab/venv`, downloads the models (about 250 MB in total), links `jab` into `~/.local/bin`, and writes `~/.config/jab/config.toml` and `~/.config/jab/env`.
+The script installs the Arch packages (`python portaudio pipewire-alsa wireplumber espeak-ng playerctl unzip curl`), creates a Python environment in `~/.local/share/jab/venv`, downloads the models (about 250 MB in total), links `jab` into `~/.local/bin`, and writes `~/.config/jab/config.toml` and `~/.config/jab/env`.
 
 Then pick who answers your questions, in `~/.config/jab/config.toml`:
 

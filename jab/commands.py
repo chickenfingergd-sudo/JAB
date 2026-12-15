@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from jab import apps as appmod
+from jab import media
 
 WAKE_PREFIX = re.compile(r"^\s*(hey|hay|hi|okay|ok|a)?[\s,]*(jab|jabb|job|jeb|jap|jav)\b[\s,.!?]*",
                          re.IGNORECASE)
@@ -165,6 +166,10 @@ class Router:
                 return Reply(f"Closing {name}.")
             return Reply(handled=False)
 
+        reply = self._media(low)
+        if reply:
+            return reply
+
         m = re.fullmatch(r"(turn |set )?(the )?volume (up|down)|(louder|quieter)", low)
         if m:
             up = (m.group(3) == "up") or (m.group(4) == "louder")
@@ -183,6 +188,33 @@ class Router:
             return Reply(f"It's {dt.date.today().strftime('%A, %B %-d')}.")
 
         return Reply(handled=False)
+
+    MEDIA = [
+        ("next", r"(skip|next)( (this|the|that))?( (song|track|one|video))?( please)?"
+                 r"|(play |go to )?(the )?next (song|track|video|one)|skip (ahead|it)"),
+        ("previous", r"(go )?(back|previous)( (a|one))?( (song|track|video))?"
+                     r"|(play |go to |go back to )?(the )?(previous|last) (song|track|video|one)"
+                     r"|replay (the )?(previous|last) (song|track)"),
+        ("pause", r"(pause|stop)( (the|this|my))?( (music|song|track|video|spotify|playback))?"),
+        ("play", r"(play|resume|unpause|continue)( (the|my))?( (music|song|track|video|spotify|"
+                 r"playback))?|keep playing"),
+        ("now", r"what('s| is) (this|the|that) (song|track)( called)?|what('s| is) playing"
+                r"|what song is (this|playing)|who (sings|is singing) (this|that)( song)?"),
+    ]
+
+    def _media(self, low: str) -> Reply | None:
+        for action, pattern in self.MEDIA:
+            if not re.fullmatch(pattern, low):
+                continue
+            if not media.available():
+                return Reply("I need playerctl for that. Install it with pacman.")
+            if action == "now":
+                song = media.now_playing()
+                return Reply(f"This is {song}." if song else "Nothing is playing right now.")
+            if media.control(action) is None:
+                return Reply("I don't see any music player running.")
+            return Reply("")  # the music changing is answer enough
+        return None
 
     def _terminal(self, spoken: str) -> Reply:
         cmd = spoken_to_command(spoken)
