@@ -20,7 +20,7 @@ cd JAB
 ./install.sh
 ```
 
-The script installs the Arch packages (`python portaudio pipewire-alsa wireplumber espeak-ng playerctl wtype unzip curl`), creates a Python environment in `~/.local/share/jab/venv`, downloads the models (about 250 MB in total), links `jab` into `~/.local/bin`, and writes `~/.config/jab/config.toml` and `~/.config/jab/env`.
+The script installs the Arch packages (`python portaudio pipewire-alsa wireplumber espeak-ng playerctl wtype ydotool unzip curl`), creates a Python environment in `~/.local/share/jab/venv`, downloads the models (about 250 MB in total), links `jab` into `~/.local/bin`, and writes `~/.config/jab/config.toml` and `~/.config/jab/env`.
 
 Then pick who answers your questions, in `~/.config/jab/config.toml`:
 

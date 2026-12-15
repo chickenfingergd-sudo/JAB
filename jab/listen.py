@@ -63,8 +63,8 @@ DISTRACTORS = ["hey", "hi", "hello", "okay", "yeah", "a", "the", "and", "i", "yo
                "day", "say", "they", "hate", "stay", "play", "may", "way", "babe", "page"]
 
 # Whisper's spelling of the wake phrase when it double-checks it.
-WAKE_CHECK = re.compile(r"\b(hey|hay|hi|okay|ok|yo)\b[\s,.!-]*(jab|jabb|jabs|jeb|jap|jav|j\.?a\.?b)\b",
-                        re.IGNORECASE)
+WAKE_CHECK = re.compile(r"\b(hey|hay|hi|okay|ok|yo)\b[\s,.!-]*(jab|jabb|jabs|jeb|jap|jav|j\.?a\.?b)\b"
+                        r"|\b(hijab|heyjab)\b", re.IGNORECASE)
 
 
 def confirms_wake(text: str) -> bool:

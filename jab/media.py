@@ -117,24 +117,34 @@ def _press_like_in_spotify() -> str | None:
 YDOTOOL_LIKE = ["key", "56:1", "42:1", "48:1", "48:0", "42:0", "56:0"]
 
 
+def _ydotool_ready() -> bool:
+    import os
+
+    if not shutil.which("ydotool"):
+        return False
+    sock = os.environ.get("YDOTOOL_SOCKET") or f"/run/user/{os.getuid()}/.ydotool_socket"
+    return os.path.exists(sock) or os.path.exists("/tmp/.ydotool_socket")
+
+
 def _send_like_keys() -> bool:
-    """Press Alt+Shift+B. wtype uses the Wayland virtual keyboard; ydotool (a fake USB
-    keyboard) works on any compositor if its daemon is running."""
+    """Press Alt+Shift+B. ydotool acts as a real keyboard, so every app gets the keys,
+    including X11 apps like Spotify. wtype (Wayland virtual keyboard) is the fallback, but
+    XWayland apps often ignore its keys."""
     import sys
 
     tried = []
+    if _ydotool_ready():
+        r = subprocess.run(["ydotool", *YDOTOOL_LIKE], capture_output=True, text=True,
+                           timeout=5, check=False)
+        if r.returncode == 0:
+            return True
+        tried.append(f"ydotool: {r.stderr.strip() or r.returncode}")
     if shutil.which("wtype"):
         r = subprocess.run(["wtype", *LIKE_KEYS], capture_output=True, text=True, timeout=5,
                            check=False)
         if r.returncode == 0:
             return True
         tried.append(f"wtype: {r.stderr.strip() or r.returncode}")
-    if shutil.which("ydotool"):
-        r = subprocess.run(["ydotool", *YDOTOOL_LIKE], capture_output=True, text=True,
-                           timeout=5, check=False)
-        if r.returncode == 0:
-            return True
-        tried.append(f"ydotool: {r.stderr.strip() or r.returncode}")
     print(f"[jab] like shortcut failed: {'; '.join(tried) or 'no key tool'}", file=sys.stderr,
           flush=True)
     return False

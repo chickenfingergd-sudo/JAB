@@ -37,7 +37,7 @@ def test_gives_up_without_speech(monkeypatch):
 def test_confirms_wake():
     from jab.listen import confirms_wake
 
-    for yes in ["Hey JAB.", "hey, jab open brave", "Hey Jeb, what time is it", "okay jab"]:
+    for yes in ["Hey JAB.", "hey, jab open brave", "Hey Jeb, what time is it", "okay jab", "Next, hijab."]:
         assert confirms_wake(yes), yes
     for no in ["Hey Jack, did you finish?", "that was a good jab", "hey there", "the job is done",
                "Hey, did you get the job?"]:
