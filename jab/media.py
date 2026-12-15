@@ -49,3 +49,90 @@ def now_playing() -> str | None:
     if not title:
         return None
     return f"{title} by {artist}" if artist else title
+
+
+# --- Liking songs ------------------------------------------------------------------------
+# Spotify's Web API only lets Premium accounts create the developer app it needs (since
+# February 2026), so instead JAB presses Spotify's own "Like" shortcut (Alt+Shift+B) in the
+# Spotify window, then puts your focus back. That shortcut toggles, so JAB keeps a list of the
+# songs it liked to avoid un-liking one by accident.
+
+LIKE_KEYS = ["-M", "alt", "-M", "shift", "-k", "b", "-m", "shift", "-m", "alt"]
+
+
+def _liked_file():
+    from jab.config import data_dir
+
+    return data_dir() / "liked-tracks.txt"
+
+
+def _liked() -> set[str]:
+    try:
+        return set(_liked_file().read_text().split())
+    except OSError:
+        return set()
+
+
+def _save_liked(ids: set[str]) -> None:
+    f = _liked_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("\n".join(sorted(ids)) + "\n")
+
+
+def current_track_id(player: str) -> str:
+    return _ctl("-p", player, "metadata", "mpris:trackid").stdout.strip()
+
+
+def _press_like_in_spotify() -> str | None:
+    """Returns None on success, or a short reason it couldn't."""
+    import time
+
+    from jab import apps
+
+    if not shutil.which("wtype"):
+        return "I need wtype for that. Install it with pacman."
+    env = apps.niri_env()
+    windows = apps.niri_windows()
+    if env is None or windows is None:
+        return "I can only do that under niri."
+    spotify = [w for w in windows if (w.get("app_id") or "").lower() == "spotify"]
+    if not spotify:
+        return "I can't find the Spotify window."
+    focused = next((w["id"] for w in windows if w.get("is_focused")), None)
+
+    def niri(*args: str) -> None:
+        subprocess.run(["niri", "msg", "action", *args], env=env, capture_output=True,
+                       timeout=5, check=False)
+
+    niri("focus-window", "--id", str(spotify[0]["id"]))
+    time.sleep(0.3)
+    r = subprocess.run(["wtype", *LIKE_KEYS], capture_output=True, timeout=5, check=False)
+    time.sleep(0.15)
+    if focused is not None and focused != spotify[0]["id"]:
+        niri("focus-window", "--id", str(focused))
+    if r.returncode != 0:
+        return "Sending the shortcut to Spotify failed."
+    return None
+
+
+def like_current(unlike: bool = False) -> str:
+    player = pick_player()
+    if not player:
+        return "Nothing is playing right now."
+    if "spotify" not in player.lower():
+        return "I can only like songs in the Spotify app."
+    track = current_track_id(player)
+    liked = _liked()
+    if not unlike and track and track in liked:
+        return "You already liked this one."
+    if unlike and track and track not in liked:
+        return "I didn't like that one for you, so I'll leave it alone."
+    problem = _press_like_in_spotify()
+    if problem:
+        return problem
+    if track:
+        _save_liked(liked - {track} if unlike else liked | {track})
+    song = now_playing()
+    if unlike:
+        return f"Removed {song} from your liked songs." if song else "Removed from your likes."
+    return f"Added {song} to your liked songs." if song else "Added to your liked songs."

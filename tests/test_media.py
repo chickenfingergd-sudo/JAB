@@ -70,3 +70,32 @@ def test_no_player(router, ctl):
 def test_stop_alone_still_cancels(router, ctl):
     assert router.handle("stop").say == ""
     assert ctl.calls == []
+
+
+@pytest.fixture
+def liking(monkeypatch, tmp_path, ctl):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    pressed = []
+    monkeypatch.setattr(media, "_press_like_in_spotify", lambda: pressed.append(1))
+    monkeypatch.setattr(media, "current_track_id", lambda p: "/com/spotify/track/abc")
+    return pressed
+
+
+@pytest.mark.parametrize("text", ["I like this song", "add this song to my likes",
+                                  "save this to my liked songs", "I love this track"])
+def test_like(router, liking, text):
+    assert router.handle(text).say == "Added Blinding Lights by The Weeknd to your liked songs."
+    assert liking == [1]
+
+
+def test_like_twice_does_not_unlike(router, liking):
+    router.handle("I like this song")
+    assert router.handle("like this song").say == "You already liked this one."
+    assert liking == [1]
+    assert router.handle("unlike this song").say.startswith("Removed")
+    assert liking == [1, 1]
+
+
+def test_like_needs_spotify(router, liking, ctl):
+    ctl.players = {"brave.instance1": "Playing"}
+    assert "Spotify app" in router.handle("I like this song").say

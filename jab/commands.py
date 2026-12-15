@@ -198,6 +198,13 @@ class Router:
         ("pause", r"(pause|stop)( (the|this|my))?( (music|song|track|video|spotify|playback))?"),
         ("play", r"(play|resume|unpause|continue)( (the|my))?( (music|song|track|video|spotify|"
                  r"playback))?|keep playing"),
+        ("like", r"(i )?(really )?(like|love) (this|that|the) (song|track)|like (this|it)"
+                 r"|(add|save|put) (this|that|the|it)( (song|track))? (to|in) (my )?"
+                 r"(likes|liked songs|liked|favorites|favourites)|(like|heart) (this|the current) "
+                 r"(song|track)"),
+        ("unlike", r"(i )?(don't|do not) like (this|that|the) (song|track)|unlike (this|that|it)"
+                   r"( (song|track))?|remove (this|that|it)( (song|track))? from (my )?"
+                   r"(likes|liked songs|favorites|favourites)"),
         ("now", r"what('s| is) (this|the|that) (song|track)( called)?|what('s| is) playing"
                 r"|what song is (this|playing)|who (sings|is singing) (this|that)( song)?"),
     ]
@@ -208,6 +215,8 @@ class Router:
                 continue
             if not media.available():
                 return Reply("I need playerctl for that. Install it with pacman.")
+            if action in ("like", "unlike"):
+                return Reply(media.like_current(unlike=action == "unlike"))
             if action == "now":
                 song = media.now_playing()
                 return Reply(f"This is {song}." if song else "Nothing is playing right now.")

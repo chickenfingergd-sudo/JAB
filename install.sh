@@ -16,8 +16,8 @@ say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 if command -v pacman >/dev/null; then
     say "Installing system packages (sudo)"
     # portaudio: microphone/speaker access for Python; pipewire-alsa routes it through PipeWire
-    # espeak-ng: fallback voice; wireplumber: wpctl for volume; playerctl: skip/pause music
-    sudo pacman -S --needed --noconfirm python portaudio pipewire-alsa wireplumber espeak-ng playerctl unzip curl
+    # espeak-ng: fallback voice; wireplumber: wpctl for volume; playerctl: skip/pause music; wtype: Spotify like shortcut
+    sudo pacman -S --needed --noconfirm python portaudio pipewire-alsa wireplumber espeak-ng playerctl wtype unzip curl
 else
     say "pacman not found: install python, portaudio, espeak-ng, unzip and curl yourself"
 fi
